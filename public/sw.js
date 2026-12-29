@@ -1,5 +1,5 @@
 // Serves one generated profile with Apple's MIME type, which iOS may require.
-// The profile lives only in worker memory and is handed out once.
+// The profile lives only in worker memory, for one minute.
 let pending = null;
 let expiry;
 
@@ -18,7 +18,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || url.pathname !== new URL(self.registration.scope).pathname) return;
   const profile = pending;
-  pending = null;
   event.respondWith(
     profile
       ? new Response(profile.xml, {
@@ -28,6 +27,6 @@ self.addEventListener('fetch', (event) => {
             'Cache-Control': 'no-store',
           },
         })
-      : new Response('Expired. Go back and download again.', { status: 410 }),
+      : new Response(null, { status: 204 }), // nothing to serve: the page stays put
   );
 });

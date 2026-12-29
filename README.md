@@ -21,14 +21,52 @@ npm run build      # -> dist/app.zip
 Stalwart fetches the zip from a URL, there is no upload field. In WebUI, open
 Web Applications and add one:
 
-- **Resource URL:** `file:///path/on/the/server/app.zip`, or a versioned release
-  URL such as `https://github.com/<owner>/<repo>/releases/download/v0.1.0/app.zip`.
-  Do not use `latest`: the server does not verify what it downloads.
+- **Resource URL:**
+  `https://github.com/<owner>/<repo>/releases/latest/download/app.zip`
+  (the repository must be public), or `file:///path/on/the/server/app.zip`.
 - **URL prefix:** `/apple`
 
-Then run the "update applications" action (or restart) and open
-`https://<host>/apple/`. The host must be the server's public URL or one of its
-JMAP or DAV service hostnames, with a certificate the devices trust.
+Then run the "update applications" action and open `https://<host>/apple/`. The
+host must be the server's public URL or one of its JMAP or DAV service
+hostnames, with a certificate the devices trust.
+
+## Releasing
+
+```sh
+npm version patch        # bumps package.json and creates the tag
+git push --follow-tags
+```
+
+The tag builds `app.zip` and publishes a GitHub release. The highest stable
+version is marked "Latest"; pre-releases and older hotfixes are not.
+
+## Automatic updates
+
+Stalwart does not look for new releases by itself. It downloads again when the
+"update applications" action runs (or at a restart after its cached copy has
+expired, by default after 90 days). To update automatically, schedule that
+action.
+
+1. As an administrator, create an API key (`/account` > Credentials > API Keys)
+   with "Replace all permissions" and only:
+   *Sign in to the server*, *Actions Management: Create actions* and
+   *Action: Application Management: Update applications*.
+2. Run this on a schedule, for example daily from cron:
+
+```sh
+curl -fsS https://<host>/jmap/ \
+  -H "Authorization: Bearer $(cat /etc/stalwart/update-apps.key)" \
+  -H 'Content-Type: application/json' \
+  -d '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:Action/set",{"create":{"u":{"@type":"UpdateApps"}}},"0"]]}'
+```
+
+This updates **all** web applications, WebUI included. A failed download keeps
+the old version and still reports success.
+
+With `latest`, whoever can publish a release in the repository gets code running
+with your users' full account access, and the server does not verify it. Protect
+`v*` tags, use two-factor sign-in, or use a versioned URL
+(`.../releases/download/vX.Y.Z/app.zip`) and upgrade by hand.
 
 ## What it does with your account
 
@@ -44,3 +82,7 @@ JMAP or DAV service hostnames, with a certificate the devices trust.
 - The profile is unsigned.
 
 Accounts from an external sign-in provider are not supported.
+
+If a device refuses the profile, the app also shows the values to type in by
+hand. Mail ports are taken to be the standard 993 and 465, because Stalwart's
+autoconfig reports no others.

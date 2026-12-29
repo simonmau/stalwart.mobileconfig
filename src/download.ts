@@ -43,8 +43,21 @@ async function viaWorker(xml: string, filename: string): Promise<boolean> {
   return true;
 }
 
+export function deviceKind(): 'iPhone' | 'iPad' | 'Mac' | 'other' {
+  const agent = navigator.userAgent;
+  if (/iPhone|iPod/.test(agent)) return 'iPhone';
+  if (/iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) return 'iPad';
+  return /Macintosh/.test(agent) ? 'Mac' : 'other';
+}
+
+/** Browsers on iOS other than Safari may not install profiles. */
+export function isOtherIosBrowser(): boolean {
+  return isIos() && /CriOS|FxiOS|EdgiOS|OPiOS|GSA|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent);
+}
+
 export function isIos(): boolean {
-  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const kind = deviceKind();
+  return kind === 'iPhone' || kind === 'iPad';
 }
 
 /** iOS gets the server-like response first; `alternative` switches to the other way. */

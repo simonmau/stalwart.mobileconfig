@@ -5,10 +5,11 @@ h1 { font-size: 1.5rem; }
 h2 { font-size: 1.1rem; }
 section { margin-top: 2rem; }
 label { display: block; margin: 0.75rem 0; }
-label.check { display: flex; gap: 0.5rem; align-items: center; margin: 0.25rem 0; }
+label.check { display: flex; gap: 0.75rem; align-items: center; min-height: 44px; margin: 0; }
+label.check input { width: 20px; height: 20px; flex: none; }
 input:not([type='checkbox']) { display: block; box-sizing: border-box; width: 100%; font: inherit; padding: 0.5rem; }
-button { font: inherit; padding: 0.5rem 1rem; margin: 0.25rem 0.5rem 0.25rem 0; border: 1px solid #2563eb; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
-button.secondary { background: transparent; color: inherit; border-color: #8886; }
+button { min-height: 44px; font: inherit; padding: 0.5rem 1rem; margin: 0.25rem 0.5rem 0.25rem 0; border: 1px solid #2563eb; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+button.secondary { background: transparent; color: inherit; border-color: #767676; }
 button:disabled { opacity: 0.5; }
 img { display: block; margin: 0.5rem 0; }
 ul { list-style: none; padding: 0; }
@@ -16,3 +17,10 @@ li { display: flex; justify-content: space-between; align-items: center; gap: 1r
 small { display: block; opacity: 0.7; }
 .hint { font-size: 0.875rem; opacity: 0.75; }
 .error { padding: 0.75rem; border: 1px solid #dc2626; border-radius: 6px; }
+h1:focus, h2:focus { outline: none; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+dt { font-size: 0.875rem; opacity: 0.75; }
+dd { margin: 0 0 0.5rem; overflow-wrap: anywhere; user-select: all; }
+li > span { overflow-wrap: anywhere; }
+ol li { display: list-item; border: 0; padding: 0.25rem 0; }
+ol { padding-left: 1.25rem; }

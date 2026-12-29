@@ -44,6 +44,18 @@ jobs:
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: app.zip
-      - run: gh release create "$GITHUB_REF_NAME" app.zip app.zip.sha256 --generate-notes --repo "$GITHUB_REPOSITORY"
+      # The newest stable version is marked "Latest", which is what
+      # releases/latest/download/app.zip serves. An older hotfix or a
+      # pre-release never takes that mark.
+      - name: Publish release
+        run: |
+          flags="--latest=false"
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags="--prerelease --latest=false"
+          else
+            newest=$({ gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'; echo "$GITHUB_REF_NAME"; } | sort -V | tail -n 1)
+            if [[ "$newest" == "$GITHUB_REF_NAME" ]]; then flags="--latest"; fi
+          fi
+          gh release create "$GITHUB_REF_NAME" app.zip app.zip.sha256 --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY" $flags
         env:
           GH_TOKEN: ${{ github.token }}

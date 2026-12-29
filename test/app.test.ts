@@ -82,3 +82,15 @@ describe('endpoints', () => {
     expect(() => sameOrigin(undefined, 'https://a.test')).toThrow();
   });
 });
+
+describe('ports, hosts and principal', () => {
+  it('uses the page port for DAV on the same host, since autoconfig omits it', () => {
+    expect(parseAutoconfig(autoconfig, { hostname: 'mail.example.test', port: '8443' }).caldav?.port).toBe(8443);
+    expect(parseAutoconfig(autoconfig, { hostname: 'other.test', port: '8443' }).caldav?.port).toBe(443);
+  });
+
+  it('points calendar and contacts at the account principal', async () => {
+    const { values } = parse(await buildProfile({ ...input, username: 'a@example.test', services: ['calendar'] }));
+    expect(values('CalDAVPrincipalURL')).toEqual(['https://mail.example.test:443/dav/pal/a%40example.test/']);
+  });
+});

@@ -160,9 +160,10 @@ and English.
   SHA-256 and build attestation.
 - The server does not verify the zip. Protect tags, make releases immutable, pin
   CI actions by commit SHA, commit the lockfile, use `npm ci --ignore-scripts`.
-- Install instructions use a **versioned** URL, never `latest`:
-  `.../releases/download/vX.Y.Z/app.zip`, prefix `/apple`. Upgrading means an
-  admin edits the URL.
+- Install instructions use `.../releases/latest/download/app.zip` (owner's
+  decision, so that updates arrive without editing the server). The newest stable
+  release is marked "Latest". The risk and the versioned alternative are in the
+  README, along with how to schedule the update action.
 
 **5. Later, optional:** signed profiles (needs a private key, so not in the
 browser), expiry dates for app passwords, external identity providers

@@ -1,25 +1,26 @@
 import QRCode from 'qrcode';
 import { basePath, completeSignIn, revoke, signIn, type Tokens } from './auth';
 import { loadSettings } from './autoconfig';
-import { download, forgetProfile, isIos, registerWorker } from './download';
+import { deviceKind, download, forgetProfile, isIos, isOtherIosBrowser, registerWorker } from './download';
+import { HttpError, SignedOut } from './errors';
 import { lang, t } from './i18n';
-import { Client, SetFailed, SignedOut, type AppPassword } from './jmap';
-import { availableServices, buildProfile, type Service, type Settings } from './mobileconfig';
-import { appPasswordPermissions, permittedServices } from './permissions';
+import { Client, SetFailed, type AppPassword } from './jmap';
+import { availableServices, buildProfile, principalUrl, type Service, type Settings } from './mobileconfig';
+import { createForDevice, FlowError, PREFIX, revokeSeen } from './passwords';
+import { permittedServices } from './permissions';
+import { IdleGuard } from './session';
 
-const PREFIX = 'Apple profile: ';
-const IDLE_MS = 10 * 60_000;
 const app = document.querySelector<HTMLElement>('#app')!;
 
 // Tokens stay in memory only.
-let session: { tokens: Tokens; client: Client; settings: Settings; permissions: string[] } | null = null;
-let idle: number | undefined;
-let deadline = 0;
-// Signing out while a password is being created would leave it behind.
-let busy = false;
-
-/** A message that needs no "something went wrong" in front of it. */
-class Notice extends Error {}
+interface Session {
+  tokens: Tokens;
+  client: Client;
+  settings: Settings;
+  permissions: string[];
+}
+let session: Session | null = null;
+const guard = new IdleGuard(10 * 60_000, () => void signOut(t.expired));
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -32,38 +33,55 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 function message(error: unknown): string {
-  if (error instanceof SetFailed) {
-    if (error.type === 'overQuota') return t.quota;
-    if (error.type === 'forbidden') return t.forbidden;
-  }
-  if (error instanceof Notice) return error.message;
-  return `${t.error}: ${error instanceof Error ? error.message : String(error)}`;
+  if (error instanceof SignedOut) return t.ended;
+  if (error instanceof FlowError) return t[error.code];
+  if (error instanceof SetFailed && error.type === 'overQuota') return t.quota;
+  if (error instanceof SetFailed && error.type === 'forbidden') return t.forbidden;
+  if (error instanceof HttpError && error.status === 429) return t.tooMany;
+  const text = error instanceof Error ? error.message : String(error);
+  const offline =
+    (error instanceof TypeError && /fetch|network|load failed/i.test(text)) ||
+    (error instanceof DOMException && error.name === 'TimeoutError');
+  return offline ? t.offline : `${t.error}: ${text}`;
+}
+
+/** A heading that can take focus, so screen readers follow view changes. */
+function heading(tag: 'h1' | 'h2', text: string): HTMLHeadingElement {
+  const node = el(tag, {}, text);
+  node.tabIndex = -1;
+  return node;
 }
 
 function show(...nodes: Node[]) {
-  app.replaceChildren(el('h1', {}, t.title), ...nodes);
+  const title = heading('h1', t.title);
+  app.replaceChildren(title, ...nodes);
+  title.focus();
 }
 
 function alertBox(text: string) {
   return el('p', { className: 'error', role: 'alert' }, text);
 }
 
-async function guarded(button: HTMLButtonElement, work: () => Promise<void>) {
-  button.disabled = true;
+/** Runs an action and reports its failure right where the user clicked. */
+async function guarded(control: HTMLButtonElement, work: () => Promise<void> | void) {
+  control.disabled = true;
   app.querySelector('.error')?.remove();
   try {
     await work();
   } catch (error) {
-    if (error instanceof SignedOut) await signOut(t.ended);
-    else app.append(alertBox(message(error)));
+    if (error instanceof SignedOut) return await signOut(t.ended);
+    const box = alertBox(message(error));
+    if (control.isConnected) control.after(box);
+    else app.append(box);
+    box.scrollIntoView({ block: 'nearest' });
   } finally {
-    button.disabled = false;
+    control.disabled = false;
   }
 }
 
 function button(label: string, onClick: () => Promise<void> | void, className = '') {
   const node = el('button', { type: 'button', className }, label);
-  node.addEventListener('click', () => void guarded(node, async () => onClick()));
+  node.addEventListener('click', () => void guarded(node, onClick));
   return node;
 }
 
@@ -77,7 +95,21 @@ function linkedUser(): string {
 async function showSignIn(notice?: string) {
   const email = el('input', { type: 'email', required: true, autocomplete: 'username', value: linkedUser() });
   const submit = el('button', { type: 'submit' }, t.signIn);
-  const qr = el('img', { alt: '', width: 220, height: 220 });
+  const form = el('form', {}, el('label', {}, t.email, email), submit);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void guarded(submit, () => signIn(email.value.trim()));
+  });
+  const top = [
+    ...(notice ? [alertBox(notice)] : []),
+    el('p', {}, t.intro),
+    ...(isIos() ? [el('p', { className: 'hint' }, t.safari)] : []),
+    form,
+    el('p', { className: 'hint' }, t.access),
+  ];
+  if (isIos()) return show(...top); // already on the phone: no QR code
+
+  const qr = el('img', { alt: t.qrAlt, width: 220, height: 220 });
   const link = () => {
     const user = email.value.trim();
     return `${location.origin}${basePath()}${user && email.validity.valid ? `#user=${encodeURIComponent(user)}` : ''}`;
@@ -85,25 +117,13 @@ async function showSignIn(notice?: string) {
   const drawQr = async () => {
     qr.src = await QRCode.toDataURL(link(), { margin: 2, width: 440 });
   };
-  const form = el('form', {}, el('label', {}, t.email, email), submit);
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    void guarded(submit, () => signIn(email.value.trim()));
-  });
   email.addEventListener('input', () => void drawQr());
-
+  const copied = el('span', { role: 'status' });
   const copy = button(t.copy, async () => {
     await navigator.clipboard.writeText(link());
-    copy.textContent = t.copied;
+    copied.textContent = t.copied;
   }, 'secondary');
-
-  show(
-    ...(notice ? [alertBox(notice)] : []),
-    el('p', {}, t.intro),
-    form,
-    el('p', { className: 'hint' }, t.access),
-    el('section', {}, el('h2', {}, t.qrTitle), el('p', {}, t.qrHint), qr, copy, el('p', { className: 'hint' }, t.safari)),
-  );
+  show(...top, el('section', {}, el('h2', {}, t.qrTitle), el('p', {}, t.qrHint), qr, copy, copied));
   await drawQr();
 }
 
@@ -111,170 +131,177 @@ async function signOut(notice?: string) {
   const current = session;
   if (!current) return;
   session = null;
-  clearTimeout(idle);
+  guard.stop();
   forgetProfile();
-  const revoked = await revoke(current.tokens);
-  await showSignIn(revoked ? notice : t.revokeFailed);
+  const revoking = revoke(current.tokens);
+  await showSignIn(notice); // nothing of the session stays on screen
+  if (!(await revoking)) app.append(alertBox(t.revokeFailed));
 }
 
-/** Time based, so a sleeping laptop cannot wake up into a live session. */
-function expired(): boolean {
-  if (!session || busy || Date.now() < deadline) return false;
-  void signOut(t.expired);
-  return true;
+function passwordEntry(client: Client, entry: AppPassword, name: string, changed: (revoked: boolean) => Promise<void>) {
+  const date = entry.createdAt ? new Date(entry.createdAt).toLocaleDateString(lang) : '';
+  const scope = entry.permissions?.['@type'] === 'Replace' ? t.limited : t.full;
+  const revokeButton = button(t.revoke, async () => {
+    if (!confirm(t.revokeConfirm.replace('{name}', name))) return;
+    await changed(await revokeSeen(client, entry));
+  }, 'secondary');
+  revokeButton.setAttribute('aria-label', `${t.revoke}: ${name}`);
+  return el('li', {}, el('span', {}, el('strong', {}, name), el('small', {}, `${date} · ${scope}`)), revokeButton);
 }
 
-function extend() {
-  clearTimeout(idle);
-  if (!session) return;
-  deadline = Date.now() + IDLE_MS;
-  idle = window.setTimeout(expired, IDLE_MS);
+/** Fills `section` with the account's app passwords: this app's first. */
+async function renderPasswords(client: Client, section: HTMLElement, onRevoke: () => void, note?: string) {
+  const entries = await client.list();
+  const title = heading('h2', t.passwords);
+  const changed = async (revoked: boolean) => {
+    onRevoke();
+    await renderPasswords(client, section, onRevoke, revoked ? undefined : t.gone);
+    section.querySelector('h2')?.focus();
+  };
+  const own = entries.filter((e) => e.description.startsWith(PREFIX));
+  const others = entries.filter((e) => !e.description.startsWith(PREFIX));
+  section.replaceChildren(
+    title,
+    ...(note ? [el('p', { role: 'status' }, note)] : []),
+    own.length
+      ? el('ul', {}, ...own.map((e) => passwordEntry(client, e, e.description.slice(PREFIX.length), changed)))
+      : el('p', {}, t.none),
+    ...(others.length
+      ? [el('details', {}, el('summary', {}, t.others),
+          el('ul', {}, ...others.map((e) => passwordEntry(client, e, e.description || '—', changed))))]
+      : []),
+    el('p', { className: 'hint' }, t.removeNote),
+  );
 }
 
-/** User activity keeps a session alive, but cannot revive an expired one. */
-function touch() {
-  if (!expired()) extend();
+function instructions(): Node[] {
+  const block = (title: string, steps: string[]) => [el('h2', {}, title), el('ol', {}, ...steps.map((s) => el('li', {}, s)))];
+  const ios = block(t.iosTitle, t.iosSteps);
+  const mac = block(t.macTitle, t.macSteps);
+  const [first, second] = isIos() ? [ios, mac] : [mac, ios];
+  return [...first, el('details', {}, el('summary', {}, second[0].textContent ?? ''), second[1])];
 }
 
-async function passwordList(client: Client): Promise<HTMLElement> {
-  const section = el('section', {}, el('h2', {}, t.passwords));
-  const refresh = async () => section.replaceWith(await passwordList(client));
-  const entries: AppPassword[] = await client.list();
-  if (!entries.length) section.append(el('p', {}, t.none));
-  const list = el('ul');
-  for (const entry of entries) {
-    const date = entry.createdAt ? new Date(entry.createdAt).toLocaleDateString(lang) : '';
-    const scope = entry.permissions?.['@type'] === 'Replace' ? t.limited : t.full;
-    list.append(
-      el('li', {},
-        el('span', {}, el('strong', {}, entry.description || '—'), el('small', {}, `${date} · ${scope}`)),
-        button(t.revoke, async () => {
-          if (!confirm(t.revokeConfirm)) return;
-          await client.destroy(entry.id);
-          await refresh();
-        }, 'secondary'),
-      ),
-    );
+function manualSetup(username: string, password: string, services: Service[], settings: Settings) {
+  const rows: [string, string][] = [[t.username, username], [t.password, password]];
+  if (services.includes('mail')) {
+    rows.push([t.incoming, `${settings.imap!.host}:${settings.imap!.port}`]);
+    rows.push([t.outgoing, `${settings.smtp!.host}:${settings.smtp!.port}`]);
   }
-  section.append(list, el('p', { className: 'hint' }, t.removeNote));
-  return section;
+  if (services.includes('calendar')) rows.push([t.calendarServer, principalUrl(settings.caldav!, username)]);
+  if (services.includes('contacts')) rows.push([t.contactsServer, principalUrl(settings.carddav!, username)]);
+  return el('details', {}, el('summary', {}, t.manual), el('p', { className: 'hint' }, t.manualHint),
+    el('dl', {}, ...rows.flatMap(([term, value]) => [el('dt', {}, term), el('dd', {}, value)])));
 }
 
-async function createProfile(device: string, services: Service[]) {
-  const { client, settings, permissions } = session!;
-  if (!services.length) throw new Notice(t.noServices);
-  const description = PREFIX + device;
-  const previous = (await client.list()).filter((p) => p.description === description);
-  if (previous.length && !confirm(t.replace)) return null;
-
-  const granted = appPasswordPermissions(permissions, services);
-  let created;
-  try {
-    created = await client.create(description, granted);
-  } catch (error) {
-    if (!(error instanceof SetFailed && error.type === 'overQuota' && previous.length)) throw error;
-    await client.destroy(previous.shift()!.id);
-    created = await client.create(description, granted).catch(() => {
-      throw new Notice(t.replacedLost);
-    });
-  }
-  let xml: string;
-  try {
-    xml = await buildProfile({ username: client.username, password: created.secret, services, settings });
-  } catch (error) {
-    await client.destroy(created.id);
-    throw error;
-  }
-  // The new password works from here on; a failed cleanup must not take it away.
-  let leftover = false;
-  for (const old of previous) {
-    await client.destroy(old.id).catch((error) => {
-      if (!(error instanceof SetFailed && error.type === 'notFound')) leftover = true;
-    });
-  }
-  return { xml, leftover };
-}
-
-async function showSetup() {
-  const { client, settings, permissions } = session!;
+async function showSetup({ client, settings, permissions }: Session) {
   const mayCreate = permissions.includes('sysAppPasswordCreate');
-  const available = permittedServices(permissions, availableServices(settings));
-  const boxes = available.map((service) => ({ service, input: el('input', { type: 'checkbox', checked: true }) }));
-  const device = el('input', { type: 'text', maxLength: 60, value: isIos() ? 'iPhone' : 'Mac' });
+  const offered = availableServices(settings);
+  const usable = permittedServices(permissions, offered);
+  const boxes = usable.map((service) => ({ service, input: el('input', { type: 'checkbox', checked: true }) }));
+  const kind = deviceKind();
+  const device = el('input', { type: 'text', maxLength: 60, value: kind === 'other' ? '' : kind, placeholder: 'iPhone' });
+  const fullName = el('input', { type: 'text', maxLength: 100, autocomplete: 'name' });
   const result = el('section', { hidden: true });
+  const list = el('div');
+  const leave = button(t.signOut, () => signOut(), 'secondary');
+  const clearResult = () => {
+    forgetProfile();
+    result.hidden = true;
+    result.replaceChildren();
+  };
 
   const create = button(t.create, async () => {
+    if (isOtherIosBrowser() && !confirm(t.safari)) return;
+    clearResult();
     const services = boxes.filter((b) => b.input.checked).map((b) => b.service);
-    let profile;
-    busy = true;
+    const name = fullName.value.trim();
     leave.disabled = true;
+    let profile;
     try {
-      profile = await createProfile(device.value.trim() || 'device', services);
+      profile = await guard.run(async () => {
+        try {
+          return await createForDevice({
+            client,
+            device: device.value.trim() || 'Apple',
+            services,
+            permissions,
+            confirmReplace: () => confirm(t.replace.replace('{name}', device.value.trim() || 'Apple')),
+            overdue: () => guard.overdue(),
+            build: (password) => buildProfile({
+              username: client.username, password, services, settings, fullName: name, organization: location.hostname,
+            }),
+          });
+        } finally {
+          // Also after a failure: an old password may already be gone.
+          if (session) await renderPasswords(client, list, clearResult).catch(() => {});
+        }
+      });
     } finally {
-      busy = false;
       leave.disabled = false;
-      extend();
     }
-    if (!profile) return;
-    const { xml, leftover } = profile;
+    if (!profile || !session) return;
+    const { xml, secret, leftover } = profile;
     const filename = 'mail-setup.mobileconfig';
+    const ready = heading('h2', t.ready);
     result.hidden = false;
     result.replaceChildren(
-      el('h2', {}, t.ready),
+      ready,
       ...(leftover ? [alertBox(t.oldKept)] : []),
       button(t.download, () => download(xml, filename)),
       button(t.retry, () => download(xml, filename, true), 'secondary'),
-      el('p', {}, t.iosSteps),
-      el('p', {}, t.macSteps),
+      ...instructions(),
       el('p', { className: 'hint' }, `${t.secret} ${t.unsigned}`),
+      manualSetup(client.username, secret, services, settings),
     );
-    app.querySelector('[data-list]')?.replaceChildren(await passwordList(client));
+    ready.focus();
   });
 
-  const leave = button(t.signOut, () => signOut(), 'secondary');
-  const list = el('div');
-  list.dataset.list = '';
   show(
-    el('p', { className: 'account' }, `${t.signedInAs} `, el('strong', {}, client.username), ' ',
-      leave),
-    ...(mayCreate && available.length
+    el('p', {}, `${t.signedInAs} `, el('strong', {}, client.username), ' ', leave),
+    ...(mayCreate && usable.length
       ? [
           el('fieldset', {}, el('legend', {}, t.choose),
             ...boxes.map((b) => el('label', { className: 'check' }, b.input, t[b.service]))),
           el('label', {}, t.device, device),
+          ...(usable.includes('mail') ? [el('label', {}, t.fullName, fullName)] : []),
           create,
           result,
         ]
-      : [alertBox(mayCreate ? t.noSettings : t.forbidden)]),
+      : [alertBox(!mayCreate ? t.forbidden : offered.length ? t.noAccess : t.noSettings)]),
     list,
   );
-  if (mayCreate) list.append(await passwordList(client));
+  if (mayCreate) await renderPasswords(client, list, clearResult);
 }
 
 async function start() {
   document.documentElement.lang = lang;
   registerWorker();
   try {
+    if (location.pathname === `${basePath()}oauth/callback`) show(el('p', { role: 'status' }, t.loading));
     const tokens = await completeSignIn();
-    if (!tokens) return showSignIn();
+    if (!tokens) return await showSignIn();
+    let opened: Session;
     try {
       const client = await Client.connect(tokens.accessToken);
       const [settings, permissions] = await Promise.all([loadSettings(client.username), client.permissions()]);
-      session = { tokens, client, settings, permissions };
-      extend();
+      opened = { tokens, client, settings, permissions };
     } catch (error) {
       await revoke(tokens);
       throw error;
     }
-    await showSetup();
+    session = opened;
+    guard.start();
+    await showSetup(opened);
   } catch (error) {
-    if (session) app.append(alertBox(message(error)));
+    if (session && error instanceof SignedOut) await signOut(t.ended);
+    else if (session) app.append(alertBox(message(error)));
     else await showSignIn(message(error));
   }
 }
 
-for (const event of ['pointerdown', 'keydown']) addEventListener(event, touch);
-document.addEventListener('visibilitychange', () => void expired());
+for (const event of ['pointerdown', 'keydown']) addEventListener(event, () => guard.touch());
+document.addEventListener('visibilitychange', () => void guard.check());
 addEventListener('pagehide', (event) => {
   // A page kept for "back" may return, so only a real unload ends the session.
   if (!event.persisted && session) void revoke(session.tokens);

@@ -1,3 +1,5 @@
+import { HttpError, SignedOut, timeout } from './errors';
+
 const USING = ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'];
 
 export interface AppPassword {
@@ -13,11 +15,9 @@ export class SetFailed extends Error {
   }
 }
 
-export class SignedOut extends Error {}
-
 function check(response: Response, what: string) {
   if (response.status === 401) throw new SignedOut();
-  if (!response.ok) throw new Error(`${what} failed: ${response.status}`);
+  if (!response.ok) throw new HttpError(what, response.status);
 }
 
 export class Client {
@@ -29,7 +29,7 @@ export class Client {
   ) {}
 
   private static async get(path: string, token: string) {
-    const response = await fetch(path, { credentials: 'omit', headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(path, { credentials: 'omit', signal: timeout(), headers: { Authorization: `Bearer ${token}` } });
     check(response, path);
     return response.json();
   }
@@ -50,6 +50,7 @@ export class Client {
     const response = await fetch(this.apiPath, {
       method: 'POST',
       credentials: 'omit',
+      signal: timeout(),
       headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ using: USING, methodCalls: [[method, { accountId: this.accountId, ...args }, '0']] }),
     });

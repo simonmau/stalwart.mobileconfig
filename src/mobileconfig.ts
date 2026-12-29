@@ -17,6 +17,9 @@ export interface ProfileInput {
   password: string;
   services: Service[];
   settings: Settings;
+  /** Sender name on outgoing mail. */
+  fullName?: string;
+  organization?: string;
 }
 
 type Value = string | number | boolean | Value[] | { [key: string]: Value };
@@ -69,7 +72,13 @@ async function identity(username: string, settings: Settings, name: string) {
   };
 }
 
-export async function buildProfile({ username, password, services, settings }: ProfileInput): Promise<string> {
+/** Apple clients may need to be told where the account lives on the server. */
+export function principalUrl({ host, port }: Server, username: string): string {
+  const name = encodeURIComponent(username).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `https://${host}:${port}/dav/pal/${name}/`;
+}
+
+export async function buildProfile({ username, password, services, settings, fullName, organization }: ProfileInput): Promise<string> {
   const content: Value[] = [];
   const usable = availableServices(settings);
   const wanted = (service: Service) => services.includes(service) && usable.includes(service);
@@ -83,6 +92,7 @@ export async function buildProfile({ username, password, services, settings }: P
       ...(await identity(username, settings, 'mail')),
       EmailAccountType: 'EmailTypeIMAP',
       EmailAccountDescription: username,
+      ...(fullName ? { EmailAccountName: fullName } : {}),
       EmailAddress: username,
       IncomingMailServerHostName: imap.host,
       IncomingMailServerPortNumber: imap.port,
@@ -108,6 +118,7 @@ export async function buildProfile({ username, password, services, settings }: P
       CalDAVPort: settings.caldav!.port,
       CalDAVUseSSL: true,
       CalDAVUsername: username,
+      CalDAVPrincipalURL: principalUrl(settings.caldav!, username),
       CalDAVPassword: password,
     });
   }
@@ -121,6 +132,7 @@ export async function buildProfile({ username, password, services, settings }: P
       CardDAVPort: settings.carddav!.port,
       CardDAVUseSSL: true,
       CardDAVUsername: username,
+      CardDAVPrincipalURL: principalUrl(settings.carddav!, username),
       CardDAVPassword: password,
     });
   }
@@ -129,6 +141,8 @@ export async function buildProfile({ username, password, services, settings }: P
   const top: Value = {
     PayloadType: 'Configuration',
     PayloadDisplayName: `Mail setup (${username})`,
+    PayloadDescription: `Account settings for ${username}`,
+    ...(organization ? { PayloadOrganization: organization } : {}),
     ...(await identity(username, settings, 'profile')),
     PayloadContent: content,
   };

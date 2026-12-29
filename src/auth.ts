@@ -1,3 +1,5 @@
+import { HttpError, timeout } from './errors';
+
 const STORE = 'mobileconfig-oauth';
 const SCOPE = 'urn:stalwart:oauth:scope:security';
 
@@ -41,8 +43,8 @@ function random(length: number): string {
 }
 
 export async function signIn(username: string): Promise<void> {
-  const response = await fetch(`/api/discover/${encodeURIComponent(username)}`, { credentials: 'omit' });
-  if (!response.ok) throw new Error(`discovery failed: ${response.status}`);
+  const response = await fetch(`/api/discover/${encodeURIComponent(username)}`, { credentials: 'omit', signal: timeout() });
+  if (!response.ok) throw new HttpError('discovery', response.status);
   const discovery = await response.json();
 
   const configured = document.querySelector<HTMLMetaElement>('meta[name="oauth-client-id"]')?.content;
@@ -86,6 +88,7 @@ export async function completeSignIn(): Promise<Tokens | null> {
   const response = await fetch(pending.tokenEndpoint, {
     method: 'POST',
     credentials: 'omit',
+    signal: timeout(),
     body: new URLSearchParams({
       grant_type: 'authorization_code',
       code,
@@ -94,7 +97,7 @@ export async function completeSignIn(): Promise<Tokens | null> {
       redirect_uri: redirectUri(),
     }),
   });
-  if (!response.ok) throw new Error(`token exchange failed: ${response.status}`);
+  if (!response.ok) throw new HttpError('token exchange', response.status);
   const tokens = await response.json();
   return {
     accessToken: tokens.access_token,
@@ -110,6 +113,7 @@ export async function revoke(tokens: Tokens): Promise<boolean> {
       method: 'POST',
       keepalive: true,
       credentials: 'omit',
+      signal: timeout(),
       body: new URLSearchParams({ token: tokens.accessToken, client_id: tokens.clientId }),
     });
     return response.ok;
