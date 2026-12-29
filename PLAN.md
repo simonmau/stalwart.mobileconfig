@@ -20,6 +20,5 @@ prefix `/mobile`). The user signs in with Stalwart's OAuth and gets a
 
 ## Not yet tested
 
-- Profile installation on an iPhone, iPad or Mac, and Apple's DAV discovery. Once
-  it is known which download button works, remove the other.
+- Profile installation on an iPhone, iPad or Mac, and Apple's DAV discovery.
 - MFA, passkeys and external directories.

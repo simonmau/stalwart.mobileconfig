@@ -13,10 +13,7 @@ import { Focus } from './ui';
         {{ t.ready }}
       </h2>
 
-      <div class="mt-4 space-y-2">
-        <button type="button" class="btn-primary w-full" (click)="save(false)">{{ t.download }}</button>
-        <button type="button" class="btn-secondary w-full" (click)="save(true)">{{ t.retry }}</button>
-      </div>
+      <button type="button" class="btn-primary mt-4 w-full" (click)="save()">{{ t.download }}</button>
 
       <h3 class="mt-6 font-semibold">{{ guide.title }}</h3>
       <ol class="mt-2 list-decimal space-y-2 pl-5">
@@ -32,7 +29,7 @@ export class ProfileResult {
   protected readonly t = t;
   protected readonly guide = isIos() ? { title: t.iosTitle, steps: t.iosSteps } : { title: t.macTitle, steps: t.macSteps };
 
-  protected save(alternative: boolean): void {
-    void download(this.xml(), 'mail-setup.mobileconfig', alternative);
+  protected save(): void {
+    void download(this.xml(), 'mail-setup.mobileconfig');
   }
 }

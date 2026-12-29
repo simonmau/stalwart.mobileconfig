@@ -55,8 +55,8 @@ export function isIos(): boolean {
   return kind === 'iPhone' || kind === 'iPad';
 }
 
-/** iOS gets the server-like response first; `alternative` switches to the other way. */
-export async function download(xml: string, filename: string, alternative = false): Promise<void> {
-  if (isIos() !== alternative && (await viaWorker(xml, filename))) return;
+/** iOS gets a server-like response with Apple's type; everything else, and any failure, a blob. */
+export async function download(xml: string, filename: string): Promise<void> {
+  if (isIos() && (await viaWorker(xml, filename))) return;
   viaBlob(xml, filename);
 }
