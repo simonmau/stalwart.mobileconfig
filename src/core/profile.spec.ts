@@ -93,3 +93,13 @@ describe('ports, hosts and principal', () => {
     expect(values('CalDAVPrincipalURL')).toEqual(['https://mail.example.test:443/dav/pal/a%40example.test/']);
   });
 });
+
+describe('sender name', () => {
+  const name = async (fullName?: string) =>
+    parse(await buildProfile({ ...input, username: 'a@example.test', services: ['mail'], fullName })).values('EmailAccountName');
+
+  it('is always set, so the device does not ask while installing', async () => {
+    expect(await name('Alice & Co')).toEqual(['Alice & Co']);
+    expect(await name('')).toEqual(['a@example.test']);
+  });
+});

@@ -39,13 +39,28 @@ export class Client {
     return (await Client.get('/api/account', this.token)).permissions;
   }
 
-  private async call(method: string, args: object) {
+  /**
+   * The sender name for outgoing mail. Never empty, or Apple devices ask for one
+   * while installing: without a name on the account it is the address.
+   */
+  async fullName(): Promise<string> {
+    try {
+      const { list } = await this.call('Identity/get', { ids: null }, 'urn:ietf:params:jmap:submission');
+      const own = list.find((i: { email: string }) => i.email.toLowerCase() === this.username.toLowerCase()) ?? list[0];
+      return own?.name?.trim() || this.username;
+    } catch (error) {
+      if (error instanceof SignedOut) throw error;
+      return this.username;
+    }
+  }
+
+  private async call(method: string, args: object, capability?: string) {
     const response = await fetch(this.apiPath, {
       method: 'POST',
       credentials: 'omit',
       signal: timeout(),
       headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ using: USING, methodCalls: [[method, { accountId: this.accountId, ...args }, '0']] }),
+      body: JSON.stringify({ using: capability ? [...USING, capability] : USING, methodCalls: [[method, { accountId: this.accountId, ...args }, '0']] }),
     });
     check(response, method);
     const [name, result] = (await response.json()).methodResponses[0];

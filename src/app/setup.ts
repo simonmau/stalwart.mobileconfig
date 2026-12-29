@@ -85,14 +85,14 @@ export class Setup implements OnDestroy {
   protected async create(event: Event, deviceName: string): Promise<void> {
     event.preventDefault();
     if (this.busy()) return;
-    const { client, settings, permissions } = this.session;
+    const { client, settings, permissions, fullName } = this.session;
     const services = this.services;
     this.busy.set(true);
     this.error.set('');
     try {
       const xml = await this.store.guard.hold(() =>
         createProfile(client, deviceName.trim() || this.suggestion, services, permissions, (password) =>
-          buildProfile({ username: client.username, password, services, settings, organization: location.hostname }),
+          buildProfile({ username: client.username, password, services, settings, fullName, organization: location.hostname }),
         ),
       );
       // The session may have ended while the server was answering.

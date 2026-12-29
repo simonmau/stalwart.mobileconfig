@@ -13,6 +13,7 @@ export interface Session {
   client: Client;
   settings: Settings;
   permissions: string[];
+  fullName: string;
 }
 
 export type View = 'loading' | 'signin' | 'setup';
@@ -34,8 +35,12 @@ export class Store {
       if (!tokens) return this.view.set('signin');
       try {
         const client = await Client.connect(tokens.accessToken);
-        const [settings, permissions] = await Promise.all([loadSettings(client.username), client.permissions()]);
-        this.session.set({ tokens, client, settings, permissions });
+        const [settings, permissions, fullName] = await Promise.all([
+          loadSettings(client.username),
+          client.permissions(),
+          client.fullName(),
+        ]);
+        this.session.set({ tokens, client, settings, permissions, fullName });
       } catch (error) {
         await revoke(tokens);
         throw error;

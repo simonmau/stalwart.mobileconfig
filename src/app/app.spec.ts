@@ -53,6 +53,7 @@ async function signedIn(client = fakeClient(), permissions = PERMISSIONS) {
       client: client as unknown as Client,
       settings: SETTINGS,
       permissions,
+      fullName: 'Alice Example',
     });
     store.guard.start();
     store.view.set('setup');

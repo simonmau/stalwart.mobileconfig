@@ -18,6 +18,8 @@ export interface ProfileInput {
   services: Service[];
   settings: Settings;
   organization?: string;
+  /** Sender name; devices ask for one if the profile has none. */
+  fullName?: string;
 }
 
 type Value = string | number | boolean | Value[] | { [key: string]: Value };
@@ -76,7 +78,7 @@ export function principalUrl({ host, port }: Server, username: string): string {
   return `https://${host}:${port}/dav/pal/${name}/`;
 }
 
-export async function buildProfile({ username, password, services, settings, organization }: ProfileInput): Promise<string> {
+export async function buildProfile({ username, password, services, settings, organization, fullName }: ProfileInput): Promise<string> {
   const content: Value[] = [];
   const usable = availableServices(settings);
   const wanted = (service: Service) => services.includes(service) && usable.includes(service);
@@ -90,6 +92,7 @@ export async function buildProfile({ username, password, services, settings, org
       ...(await identity(username, settings, 'mail')),
       EmailAccountType: 'EmailTypeIMAP',
       EmailAccountDescription: username,
+      EmailAccountName: fullName || username,
       EmailAddress: username,
       IncomingMailServerHostName: imap.host,
       IncomingMailServerPortNumber: imap.port,

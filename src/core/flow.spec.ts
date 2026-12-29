@@ -91,3 +91,27 @@ describe('suggested name', () => {
     expect(suggestedName('other', new Date(2026, 11, 29))).toBe('iPhone 29.12.2026');
   });
 });
+
+describe('full name', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const fullName = async (list: object[]) => {
+    vi.stubGlobal('location', { origin: 'https://a.test' });
+    let first = true;
+    vi.stubGlobal('fetch', async () => {
+      if (!first) return Response.json({ methodResponses: [['Identity/get', { list }, '0']] });
+      first = false;
+      return Response.json({ apiUrl: 'https://a.test/jmap/', username: 'u@a.test', accounts: { c: {} } });
+    });
+    return (await Client.connect('token')).fullName();
+  };
+
+  it('takes the identity of the signed-in address', async () => {
+    const list = [{ email: 'alias@a.test', name: 'Alias' }, { email: 'U@a.test', name: 'Real Name' }];
+    expect(await fullName(list)).toBe('Real Name');
+  });
+
+  it('falls back to the address', async () => {
+    expect(await fullName([{ email: 'u@a.test', name: ' ' }])).toBe('u@a.test');
+    expect(await fullName([])).toBe('u@a.test');
+  });
+});
