@@ -101,7 +101,8 @@ updates the profile and two accounts do not collide.
 
 - always: `authenticate`, `authenticateWithAlias`
 - mail: `emailSend`, `emailReceive`, `imap*`
-- calendar: `davCal*`; contacts: `davCard*`
+- calendar: `davCal*`, `calendarSchedulingSend`, `calendarSchedulingReceive`
+  (without them no invitations are sent); contacts: `davCard*`
 - calendar or contacts: `davPrincipal*`, `davSyncCollection`,
   `davExpandProperty`
 
