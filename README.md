@@ -24,7 +24,7 @@ Stalwart fetches the zip from a URL, there is no upload field. In WebUI, open
 Web Applications and add one:
 
 - **Resource URL:**
-  `https://github.com/<owner>/<repo>/releases/latest/download/app.zip`
+  `https://github.com/simonmau/stalwart.mobileconfig/releases/latest/download/app.zip`
   (the repository must be public), or `file:///path/on/the/server/app.zip`.
 - **URL prefix:** `/mobile`
 

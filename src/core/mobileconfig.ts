@@ -17,8 +17,6 @@ export interface ProfileInput {
   password: string;
   services: Service[];
   settings: Settings;
-  /** Sender name on outgoing mail. */
-  fullName?: string;
   organization?: string;
 }
 
@@ -78,7 +76,7 @@ export function principalUrl({ host, port }: Server, username: string): string {
   return `https://${host}:${port}/dav/pal/${name}/`;
 }
 
-export async function buildProfile({ username, password, services, settings, fullName, organization }: ProfileInput): Promise<string> {
+export async function buildProfile({ username, password, services, settings, organization }: ProfileInput): Promise<string> {
   const content: Value[] = [];
   const usable = availableServices(settings);
   const wanted = (service: Service) => services.includes(service) && usable.includes(service);
@@ -92,7 +90,6 @@ export async function buildProfile({ username, password, services, settings, ful
       ...(await identity(username, settings, 'mail')),
       EmailAccountType: 'EmailTypeIMAP',
       EmailAccountDescription: username,
-      ...(fullName ? { EmailAccountName: fullName } : {}),
       EmailAddress: username,
       IncomingMailServerHostName: imap.host,
       IncomingMailServerPortNumber: imap.port,

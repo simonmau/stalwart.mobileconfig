@@ -50,11 +50,6 @@ export function deviceKind(): 'iPhone' | 'iPad' | 'Mac' | 'other' {
   return /Macintosh/.test(agent) ? 'Mac' : 'other';
 }
 
-/** Browsers on iOS other than Safari may not install profiles. */
-export function isOtherIosBrowser(): boolean {
-  return isIos() && /CriOS|FxiOS|EdgiOS|OPiOS|GSA|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent);
-}
-
 export function isIos(): boolean {
   const kind = deviceKind();
   return kind === 'iPhone' || kind === 'iPad';

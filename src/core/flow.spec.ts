@@ -42,6 +42,15 @@ describe('idle timeout', () => {
     expect(ended).toHaveBeenCalledOnce();
   });
 
+  it('waits for running work, then ends at once', async () => {
+    const { guard, ended } = setup();
+    await guard.hold(async () => {
+      vi.advanceTimersByTime(2000);
+      expect(ended).not.toHaveBeenCalled();
+    });
+    expect(ended).toHaveBeenCalledOnce();
+  });
+
   it('cannot be revived after sleeping past the deadline', () => {
     const { guard, ended } = setup();
     vi.setSystemTime(Date.now() + 5000);

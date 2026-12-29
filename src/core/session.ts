@@ -6,6 +6,7 @@ export class IdleGuard {
   private deadline = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private active = false;
+  private working = false;
 
   constructor(
     private readonly idleMs: number,
@@ -22,9 +23,23 @@ export class IdleGuard {
     clearTimeout(this.timer);
   }
 
+  /**
+   * Holds the session open while work runs, so that nothing it creates on the
+   * server is left behind, and ends it right after if it became due meanwhile.
+   */
+  async hold<T>(work: () => Promise<T>): Promise<T> {
+    this.working = true;
+    try {
+      return await work();
+    } finally {
+      this.working = false;
+      this.check();
+    }
+  }
+
   /** Ends the session if it is due. */
   check(): boolean {
-    if (!this.active || Date.now() < this.deadline) return false;
+    if (!this.active || this.working || Date.now() < this.deadline) return false;
     this.stop();
     this.onExpire();
     return true;

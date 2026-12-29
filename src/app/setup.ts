@@ -90,8 +90,10 @@ export class Setup implements OnDestroy {
     this.busy.set(true);
     this.error.set('');
     try {
-      const xml = await createProfile(client, deviceName.trim() || this.suggestion, services, permissions, (password) =>
-        buildProfile({ username: client.username, password, services, settings, organization: location.hostname }),
+      const xml = await this.store.guard.hold(() =>
+        createProfile(client, deviceName.trim() || this.suggestion, services, permissions, (password) =>
+          buildProfile({ username: client.username, password, services, settings, organization: location.hostname }),
+        ),
       );
       // The session may have ended while the server was answering.
       if (this.store.session() === this.session) this.profile.set(xml);
