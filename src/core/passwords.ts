@@ -5,6 +5,12 @@ import { appPasswordPermissions } from './permissions';
 
 export const PREFIX = 'Apple profile: ';
 
+/** The name used when the field is left empty, e.g. "iPhone 29.12.2026". */
+export function suggestedName(kind: string, date: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${kind === 'other' ? 'iPhone' : kind} ${two(date.getDate())}.${two(date.getMonth() + 1)}.${date.getFullYear()}`;
+}
+
 export class FlowError extends Error {
   constructor(readonly code: 'noServices' | 'replacedLost') {
     super(code);
@@ -18,7 +24,7 @@ export interface CreateOptions {
   device: string;
   services: Service[];
   permissions: string[];
-  confirmReplace: () => boolean;
+  confirmReplace: () => boolean | Promise<boolean>;
   /** True once the session ran out while this was waiting. */
   overdue: () => boolean;
   build: (secret: string) => Promise<string>;
@@ -37,7 +43,7 @@ export async function createForDevice(options: CreateOptions): Promise<Created |
   if (!services.length) throw new FlowError('noServices');
   const description = PREFIX + options.device;
   const previous = (await client.list()).filter((p) => p.description === description);
-  if (previous.length && !options.confirmReplace()) return null;
+  if (previous.length && !(await options.confirmReplace())) return null;
   if (overdue()) throw new SignedOut();
 
   const granted = appPasswordPermissions(options.permissions, services);

@@ -10,9 +10,9 @@ export class IdleGuard {
   private running = false;
 
   constructor(
-    private readonly idleMs: number,
+    readonly idleMs: number,
     private readonly onExpire: () => void,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = () => Date.now(),
   ) {}
 
   get busy(): boolean {

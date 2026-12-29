@@ -1,9 +1,8 @@
-// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { parseAutoconfig } from '../src/autoconfig';
-import { sameOrigin } from '../src/auth';
-import { availableServices, buildProfile, type Settings } from '../src/mobileconfig';
-import { appPasswordPermissions, permittedServices } from '../src/permissions';
+import { parseAutoconfig } from './autoconfig';
+import { sameOrigin } from './auth';
+import { availableServices, buildProfile, type Settings } from './mobileconfig';
+import { appPasswordPermissions, permittedServices } from './permissions';
 
 const server = (tag: string, type: string, port: number, socket: string) =>
   `<${tag} type="${type}"><hostname>mail.example.test</hostname><port>${port}</port><socketType>${socket}</socketType></${tag}>`;

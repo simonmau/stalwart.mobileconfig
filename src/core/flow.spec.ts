@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SignedOut } from '../src/errors';
-import { Client, SetFailed, type AppPassword } from '../src/jmap';
-import { createForDevice, revokeSeen, type CreateOptions } from '../src/passwords';
-import { IdleGuard } from '../src/session';
+import { SignedOut } from './errors';
+import { Client, SetFailed, type AppPassword } from './jmap';
+import { createForDevice, revokeSeen, suggestedName, type CreateOptions } from './passwords';
+import { IdleGuard } from './session';
 
 const old: AppPassword = { id: 'o', description: 'Apple profile: iPhone', createdAt: '2026-01-01' };
 
@@ -138,5 +138,12 @@ describe('server errors', () => {
       Response.json({ methodResponses: [['x:AppPassword/set', { notCreated: { new: { type: 'overQuota' } } }, '0']] }),
     );
     await expect(client.create('d', {})).rejects.toMatchObject({ type: 'overQuota' });
+  });
+});
+
+describe('suggested name', () => {
+  it('is the device and the date', () => {
+    expect(suggestedName('iPad', new Date(2026, 0, 5))).toBe('iPad 05.01.2026');
+    expect(suggestedName('other', new Date(2026, 11, 29))).toBe('iPhone 29.12.2026');
   });
 });

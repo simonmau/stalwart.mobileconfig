@@ -8,6 +8,8 @@ For Stalwart `v1.4.0`. Installation on real Apple devices is **not yet tested**.
 
 ## Build
 
+Angular and Tailwind CSS; needs Node 22.22.3, 24.15 or newer.
+
 ```sh
 npm ci --ignore-scripts
 npm test
@@ -24,9 +26,9 @@ Web Applications and add one:
 - **Resource URL:**
   `https://github.com/<owner>/<repo>/releases/latest/download/app.zip`
   (the repository must be public), or `file:///path/on/the/server/app.zip`.
-- **URL prefix:** `/apple`
+- **URL prefix:** `/mobile`
 
-Then run the "update applications" action and open `https://<host>/apple/`. The
+Then run the "update applications" action and open `https://<host>/mobile/`. The
 host must be the server's public URL or one of its JMAP or DAV service
 hostnames, with a certificate the devices trust.
 

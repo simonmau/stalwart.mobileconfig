@@ -16,11 +16,11 @@ local `v1.4.0` container with a self-signed certificate.
 | --- | --- | --- |
 | Hosting | A Web Application is a zip of static files (max 100 MB *(source)*) under one URL prefix. It has no backend. | Everything runs in the browser. |
 | Manifest | The zip needs `stalwart-app.json` (`id`, `version`, `minServerVersion`) at its root. | Generate it at build time. |
-| Index rewrite | `<base href="/"` is rewritten to the prefix. The `oauth-client-id` and `oauth-scopes` meta tags are filled only if an admin sets them on the Application. | Keep all three strings verbatim. Fall back to `<origin>/apple/oauth-client.json` as client id. |
+| Index rewrite | `<base href="/"` is rewritten to the prefix. The `oauth-client-id` and `oauth-scopes` meta tags are filled only if an admin sets them on the Application. | Keep all three strings verbatim. Fall back to `<origin>/mobile/oauth-client.json` as client id. |
 | Routing | Unknown paths, including missing `.js` files, return `index.html` with status 200. | SPA routing works. |
 | Files and caching | `.mjs` and `.webmanifest` are served as `application/octet-stream`. Everything but `index.html` is cached for a year as immutable. | Emit `.js` with hashed file names. |
 | Headers | Only `X-Frame-Options: DENY` and CSP `frame-ancestors 'none'`. | The app must bring its own CSP. |
-| Prefix | One path segment. `mail`, `calendar`, `auth`, `api`, `login` and others are reserved. | Use `/apple`. |
+| Prefix | One path segment. `mail`, `calendar`, `auth`, `api`, `login` and others are reserved. | Use `/mobile`. |
 | OAuth | A bundled `oauth-client.json` makes the app a public client with PKCE, on trusted hosts only. | No client registration by hand. |
 | Token power | Installed apps get **no consent screen** and **always a full-access token**, whatever scope they request. | The app holds everything the user can do, including admin rights for an admin. |
 | App passwords | JMAP `x:AppPassword/set` creates one and returns the secret once. Default quota: 5. | Handle `overQuota` and `forbidden`. |
@@ -30,7 +30,7 @@ local `v1.4.0` container with a self-signed certificate.
 
 ## 2. User flow
 
-1. Open `https://<host>/apple/`, enter the email address, sign in on Stalwart's
+1. Open `https://<host>/mobile/`, enter the email address, sign in on Stalwart's
    own login page.
 2. Choose what to set up (Mail, Calendar, Contacts) and name the device.
 3. The app creates a limited app password, builds the profile and offers
@@ -51,7 +51,7 @@ and other browsers may not install profiles.
 
 ### QR code
 
-The QR code holds only a link: `https://<host>/apple/#user=<email>`. The part
+The QR code holds only a link: `https://<host>/mobile/#user=<email>`. The part
 after `#` stays out of server logs. The user scans it, signs in on the phone and
 downloads there.
 
@@ -68,19 +68,16 @@ service issuing one-time links. That is out of scope unless wanted.
 
 ## 3. Design
 
-Vite and TypeScript, no UI framework. One runtime dependency for QR rendering
-(`qrcode`).
+Angular (zoneless, signals) and Tailwind CSS; `qrcode` for the QR code. The
+logic is framework-free in `src/core/` and unit tested. Components have no own
+styles, because the CSP forbids the `<style>` elements Angular would inject.
 
 ```
-public/oauth-client.json    client metadata, redirect "oauth/callback"
-index.html                  three rewritable strings, CSP
-src/auth.ts                 discovery, PKCE, token exchange, revocation
-src/jmap.ts                 session, x:AppPassword set/query/get
-src/autoconfig.ts           fetch and parse config-v1.1.xml
-src/mobileconfig.ts         pure function: settings + password -> plist XML
-src/download.ts             hand the file to the browser
-src/ui/                     sign-in, options, result
-scripts/package.mjs         dist -> app.zip with stalwart-app.json
+public/            oauth-client.json, sw.js (serves the profile download)
+src/index.html     three rewritable strings, CSP
+src/core/          auth, jmap, autoconfig, mobileconfig, passwords, session
+src/app/           sign-in, setup, result and password list components
+scripts/           package.mjs: dist/web -> dist/app.zip
 ```
 
 ### Profile
@@ -140,7 +137,7 @@ CardDAV while JMAP calls were refused. Retest the trimmed, per-service sets.
 - Stalwart on HTTPS that a phone trusts.
 - On an iPhone and a Mac: does a browser-generated file
   (`application/x-apple-aspen-config`) start the profile install? Try in order:
-  blob URL, service worker answering `/apple/profile.mobileconfig`, `data:` URL.
+  blob URL, service worker answering `/mobile/profile.mobileconfig`, `data:` URL.
   If none works, we need the companion service.
 - With that profile: do Mail, Calendar and Contacts connect? Does reinstalling,
   also with a service deselected, update cleanly?

@@ -59,6 +59,15 @@ const en = {
   contactsServer: 'Contacts server (CardDAV)',
   iosTitle: 'Install on iPhone or iPad',
   macTitle: 'Install on a Mac',
+  subtitle: 'Mail, calendar and contacts in a few taps',
+  stepSignIn: 'Sign in',
+  stepChoose: 'Choose',
+  stepInstall: 'Install',
+  cancel: 'Cancel',
+  replaceTitle: 'Replace profile?',
+  replaceAction: 'Replace',
+  revokeTitle: 'Revoke password?',
+  copyValue: 'Copy',
   error: 'Something went wrong',
 };
 
@@ -123,6 +132,15 @@ const de: typeof en = {
   contactsServer: 'Kontakteserver (CardDAV)',
   iosTitle: 'Auf iPhone oder iPad installieren',
   macTitle: 'Auf einem Mac installieren',
+  subtitle: 'E-Mail, Kalender und Kontakte mit wenigen Schritten',
+  stepSignIn: 'Anmelden',
+  stepChoose: 'Auswählen',
+  stepInstall: 'Installieren',
+  cancel: 'Abbrechen',
+  replaceTitle: 'Profil ersetzen?',
+  replaceAction: 'Ersetzen',
+  revokeTitle: 'Passwort widerrufen?',
+  copyValue: 'Kopieren',
   error: 'Etwas ist schiefgelaufen',
 };
 
