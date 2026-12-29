@@ -7,5 +7,12 @@ export class HttpError extends Error {
   }
 }
 
+/** A failure with its own translated explanation. */
+export class Explained extends Error {
+  constructor(readonly code: 'externalProvider' | 'incomplete') {
+    super(code);
+  }
+}
+
 /** A hung request must not keep the session busy forever. */
 export const timeout = () => AbortSignal.timeout(30_000);

@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit } from '@angular/core';
 import { t } from '../core/i18n';
 import { Setup } from './setup';
 import { SignIn } from './sign-in';
@@ -16,24 +16,12 @@ import { Store } from './store';
           </svg>
         </div>
         <h1 class="text-2xl font-bold tracking-tight">{{ t.title }}</h1>
-        <p class="hint">{{ t.subtitle }}</p>
       </header>
-
-      <ol class="mb-6 flex items-center justify-center gap-2 text-xs sm:text-sm">
-        @for (label of steps; track label; let i = $index) {
-          <li class="flex items-center gap-2" [attr.aria-current]="i === step() ? 'step' : null">
-            <span class="grid size-6 place-items-center rounded-full font-semibold"
-              [class]="i <= step() ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'">{{ i + 1 }}</span>
-            <span [class.font-semibold]="i === step()">{{ label }}</span>
-            @if (i < steps.length - 1) { <span class="h-px w-4 bg-slate-300 sm:w-10 dark:bg-slate-700" aria-hidden="true"></span> }
-          </li>
-        }
-      </ol>
 
       @switch (store.view()) {
         @case ('loading') { <p class="card text-center" role="status">{{ t.loading }}</p> }
         @case ('signin') { <app-sign-in /> }
-        @case ('setup') { <app-setup (profileReady)="ready.set($event)" /> }
+        @case ('setup') { <app-setup /> }
       }
     </main>
   `,
@@ -41,10 +29,6 @@ import { Store } from './store';
 export class App implements OnInit {
   protected readonly store = inject(Store);
   protected readonly t = t;
-  protected readonly steps = [t.stepSignIn, t.stepChoose, t.stepInstall];
-  protected readonly ready = signal(false);
-  protected readonly step = computed(() => (this.store.view() !== 'setup' ? 0 : this.ready() ? 2 : 1));
-
   ngOnInit(): void {
     void this.store.start();
   }

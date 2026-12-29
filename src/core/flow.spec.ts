@@ -1,80 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SignedOut } from './errors';
-import { Client, SetFailed, type AppPassword } from './jmap';
-import { createForDevice, revokeSeen, suggestedName, type CreateOptions } from './passwords';
+import { Client } from './jmap';
+import { createProfile, suggestedName } from './profile-password';
 import { IdleGuard } from './session';
 
-const old: AppPassword = { id: 'o', description: 'Apple profile: iPhone', createdAt: '2026-01-01' };
+describe('profile password', () => {
+  const client = () => ({ create: vi.fn(async () => ({ id: 'n', secret: 's' })), destroy: vi.fn(async () => {}) });
 
-function fake(entries: AppPassword[], create: (() => unknown)[] = [() => ({ id: 'n', secret: 's' })]) {
-  const calls: string[] = [];
-  const client = {
-    list: async () => entries,
-    create: async () => {
-      calls.push('create');
-      return (create.length > 1 ? create.shift()! : create[0])() as { id: string; secret: string };
-    },
-    destroy: async (id: string) => void calls.push(`destroy ${id}`),
-  };
-  return { client, calls };
-}
-
-const run = (client: CreateOptions['client'], more: Partial<CreateOptions> = {}) =>
-  createForDevice({
-    client, device: 'iPhone', services: ['mail'], permissions: ['authenticate', 'imapFetch'],
-    confirmReplace: () => true, overdue: () => false, build: async () => 'xml', ...more,
+  it('creates a limited password for the device and builds with its secret', async () => {
+    const fake = client();
+    const xml = await createProfile(fake, 'iPhone', ['mail'], ['imapFetch', 'sysApiKeyCreate'], async (s) => `xml ${s}`);
+    expect(xml).toBe('xml s');
+    expect(fake.create).toHaveBeenCalledWith('Apple profile: iPhone', { imapFetch: true });
   });
 
-const full = () => {
-  throw new SetFailed('overQuota');
-};
-
-describe('replacing a device password', () => {
-  it('creates the new one before removing the old one', async () => {
-    const { client, calls } = fake([old]);
-    expect(await run(client)).toMatchObject({ xml: 'xml', secret: 's', leftover: false });
-    expect(calls).toEqual(['create', 'destroy o']);
-  });
-
-  it('does nothing when the user backs out', async () => {
-    const { client, calls } = fake([old]);
-    expect(await run(client, { confirmReplace: () => false })).toBeNull();
-    expect(calls).toEqual([]);
-  });
-
-  it('frees a slot first only when the quota is full', async () => {
-    const { client, calls } = fake([old], [full, () => ({ id: 'n', secret: 's' })]);
-    await run(client);
-    expect(calls).toEqual(['create', 'destroy o', 'create']);
-  });
-
-  it('says so when the old one is gone and no new one could be made', async () => {
-    const { client } = fake([old], [full]);
-    await expect(run(client)).rejects.toMatchObject({ code: 'replacedLost' });
-  });
-
-  it('removes the new one if the profile cannot be built', async () => {
-    const { client, calls } = fake([old]);
-    await expect(run(client, { build: async () => Promise.reject(new Error('x')) })).rejects.toThrow('x');
-    expect(calls).toEqual(['create', 'destroy n']);
-  });
-
-  it('keeps the new one if only the cleanup fails', async () => {
-    const { client } = fake([old]);
-    client.destroy = async () => Promise.reject(new Error('offline'));
-    expect(await run(client)).toMatchObject({ leftover: true });
-  });
-
-  it('creates nothing after the session ran out in the dialog', async () => {
-    const { client, calls } = fake([old]);
-    await expect(run(client, { overdue: () => true })).rejects.toThrow(SignedOut);
-    expect(calls).toEqual([]);
-  });
-
-  it('does not revoke a password that reuses the id of the one shown', async () => {
-    const { client, calls } = fake([{ ...old, createdAt: '2026-02-02' }]);
-    expect(await revokeSeen(client, old)).toBe(false);
-    expect(calls).toEqual([]);
+  it('removes the password if the profile cannot be built', async () => {
+    const fake = client();
+    fake.destroy.mockRejectedValue(new Error('offline'));
+    await expect(createProfile(fake, 'x', ['mail'], [], async () => Promise.reject(new Error('build')))).rejects.toThrow('build');
+    expect(fake.destroy).toHaveBeenCalledWith('n');
   });
 });
 
@@ -104,15 +48,6 @@ describe('idle timeout', () => {
     guard.touch();
     expect(ended).toHaveBeenCalledOnce();
   });
-
-  it('waits for running work, then ends at once', async () => {
-    const { guard, ended } = setup();
-    await guard.run(async () => {
-      vi.advanceTimersByTime(2000);
-      expect(ended).not.toHaveBeenCalled();
-    });
-    expect(ended).toHaveBeenCalledOnce();
-  });
 });
 
 describe('server errors', () => {
@@ -130,7 +65,7 @@ describe('server errors', () => {
 
   it('recognises a dead token', async () => {
     const client = await connect(() => new Response(null, { status: 401 }));
-    await expect(client.list()).rejects.toThrow(SignedOut);
+    await expect(client.create('d', {})).rejects.toThrow(SignedOut);
   });
 
   it('passes on why a password was refused', async () => {

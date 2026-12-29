@@ -1,4 +1,4 @@
-import { HttpError, timeout } from './errors';
+import { Explained, HttpError, timeout } from './errors';
 
 const STORE = 'mobileconfig-oauth';
 const SCOPE = 'urn:stalwart:oauth:scope:security';
@@ -31,7 +31,7 @@ export function sameOrigin(url: unknown, origin = location.origin): string {
     const parsed = new URL(url, origin);
     if (parsed.origin === origin) return parsed.href;
   }
-  throw new Error('This server uses an external sign-in provider, which is not supported.');
+  throw new Explained('externalProvider');
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -83,7 +83,7 @@ export async function completeSignIn(): Promise<Tokens | null> {
   const pending: Pending | null = stored ? JSON.parse(stored) : null;
   const code = query.get('code');
   if (!pending || !code || query.get('state') !== pending.state) {
-    throw new Error('Sign-in was not completed. Please try again.');
+    throw new Explained('incomplete');
   }
   const response = await fetch(pending.tokenEndpoint, {
     method: 'POST',

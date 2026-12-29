@@ -35,8 +35,8 @@ hostnames, with a certificate the devices trust.
 ## Releasing
 
 ```sh
-npm version patch        # bumps package.json and creates the tag
-git push --follow-tags
+npm version patch        # bumps package.json and creates the next tag
+git push --follow-tags   # the very first release: git tag v0.1.0 && git push origin v0.1.0
 ```
 
 The tag builds `app.zip` and publishes a GitHub release. The highest stable
@@ -72,19 +72,16 @@ with your users' full account access, and the server does not verify it. Protect
 
 ## What it does with your account
 
+- After signing in, the app offers one profile for Mail, Calendar and Contacts,
+  and a QR code that opens the app on a phone (sign in there again).
 - Signing in gives the page **full access** to the account: Stalwart grants
   installed web applications no less. The token stays in memory and is revoked on
-  sign-out, after 10 idle minutes and when the page unloads. A page the browser
-  keeps for "back" is not unloaded; the token then expires within an hour. Administrators should
+  sign-out, after 10 idle minutes and when the page unloads. Administrators should
   use a normal account.
-- The profile holds a new **app password** limited to the chosen services, never
-  your account password. Delete the file after installing.
-- Removing a profile from a device does not revoke its password. Revoke it in
-  the app.
-- The profile is unsigned.
+- The profile holds a new **app password** limited to mail, calendar and
+  contacts, never your account password. Delete the file after installing.
+- Removing a profile from a device does not revoke its password. Delete it in the
+  Stalwart account settings (`/account`), by default limited to 5.
+- The profile is unsigned. Mail ports are taken to be 993 and 465.
 
 Accounts from an external sign-in provider are not supported.
-
-If a device refuses the profile, the app also shows the values to type in by
-hand. Mail ports are taken to be the standard 993 and 465, because Stalwart's
-autoconfig reports no others.

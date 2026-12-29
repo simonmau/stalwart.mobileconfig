@@ -40,7 +40,6 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: app
-      - run: sha256sum app.zip > app.zip.sha256
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: app.zip
@@ -56,6 +55,6 @@ jobs:
             newest=$({ gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'; echo "$GITHUB_REF_NAME"; } | sort -V | tail -n 1)
             if [[ "$newest" == "$GITHUB_REF_NAME" ]]; then flags="--latest"; fi
           fi
-          gh release create "$GITHUB_REF_NAME" app.zip app.zip.sha256 --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY" $flags
+          gh release create "$GITHUB_REF_NAME" app.zip --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY" $flags
         env:
           GH_TOKEN: ${{ github.token }}
